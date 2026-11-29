@@ -1,13 +1,17 @@
-name: Build MobStrap APK
+name: MobStrap - Build APK e publicar em Releases
 
 on:
   workflow_dispatch:
   push:
     branches: [ "main", "master" ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
@@ -23,11 +27,31 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Gerar APK
-        run: gradle assembleDebug
+      - name: Encontrar projeto Android e gerar APK
+        shell: bash
+        run: |
+          PROJECT_DIR="$(find . -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -not -path '*/.gradle/*' -print -quit | xargs -r dirname)"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERRO: não encontrei settings.gradle. Extraia o ZIP e envie os arquivos do projeto para o repositório."
+            exit 1
+          fi
+          echo "Projeto encontrado em: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
+          gradle --no-daemon assembleDebug
+          APK_PATH="$PWD/app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERRO: o APK não foi gerado em $APK_PATH"
+            exit 1
+          fi
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
 
-      - name: Publicar APK
-        uses: actions/upload-artifact@v4
+      - name: Publicar APK em Releases
+        uses: softprops/action-gh-release@v2
         with:
-          name: MobStrap-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: mobstrap-v1.0.${{ github.run_number }}
+          name: MobStrap APK v1.0.${{ github.run_number }}
+          body: |
+            APK de instalação do MobStrap.
+            Build automático pelo GitHub Actions.
+          files: ${{ env.APK_PATH }}
+          fail_on_unmatched_files: true
