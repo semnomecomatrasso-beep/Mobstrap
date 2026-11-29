@@ -1,9 +1,12 @@
-name: MobStrap - Build APK e publicar em Releases
+
+name: MobStrap - Build APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "master" ]
+    branches:
+      - main
+      - master
 
 permissions:
   contents: write
@@ -16,7 +19,7 @@ jobs:
       - name: Baixar código
         uses: actions/checkout@v4
 
-      - name: Configurar Java 17
+      - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -27,31 +30,39 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Encontrar projeto Android e gerar APK
+      - name: Encontrar projeto Android
         shell: bash
         run: |
-          PROJECT_DIR="$(find . -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -not -path '*/.gradle/*' -print -quit | xargs -r dirname)"
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "ERRO: não encontrei settings.gradle. Extraia o ZIP e envie os arquivos do projeto para o repositório."
+          PROJECT_FILE=$(find . -type f -name settings.gradle -print -quit)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "settings.gradle não encontrado!"
             exit 1
           fi
-          echo "Projeto encontrado em: $PROJECT_DIR"
+
+          PROJECT_DIR=$(cd "$(dirname "$PROJECT_FILE")" && pwd)
+
+          echo "Projeto encontrado: $PROJECT_DIR"
+
           cd "$PROJECT_DIR"
+
           gradle --no-daemon assembleDebug
-          APK_PATH="$PWD/app/build/outputs/apk/debug/app-debug.apk"
+
+          APK_PATH="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+
           if [ ! -f "$APK_PATH" ]; then
-            echo "ERRO: o APK não foi gerado em $APK_PATH"
+            echo "APK não encontrado!"
             exit 1
           fi
+
           echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
 
-      - name: Publicar APK em Releases
+      - name: Publicar em Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: mobstrap-v1.0.${{ github.run_number }}
           name: MobStrap APK v1.0.${{ github.run_number }}
           body: |
-            APK de instalação do MobStrap.
-            Build automático pelo GitHub Actions.
+            Nova versão do MobStrap para Android.
           files: ${{ env.APK_PATH }}
           fail_on_unmatched_files: true
