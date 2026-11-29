@@ -30,39 +30,48 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Encontrar projeto Android
+      - name: Preparar projeto Android
         shell: bash
         run: |
-          PROJECT_FILE=$(find . -type f -name settings.gradle -print -quit)
+          PROJECT_FILE=$(find . -type f -name settings.gradle -not -path '*/.gradle/*' -print -quit)
 
           if [ -z "$PROJECT_FILE" ]; then
-            echo "settings.gradle não encontrado!"
+            ZIP_FILE=$(find . -type f -name '*.zip' -not -path '*/.git/*' -print -quit)
+
+            if [ -z "$ZIP_FILE" ]; then
+              echo "ERRO: Envie o ZIP do projeto MobStrap para o repositório."
+              exit 1
+            fi
+
+            mkdir -p extracted
+            unzip -q "$ZIP_FILE" -d extracted
+          fi
+
+          PROJECT_FILE=$(find . -type f -name settings.gradle -not -path '*/.gradle/*' -print -quit)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERRO: settings.gradle não encontrado dentro do ZIP."
             exit 1
           fi
 
           PROJECT_DIR=$(cd "$(dirname "$PROJECT_FILE")" && pwd)
-
-          echo "Projeto encontrado: $PROJECT_DIR"
+          echo "Projeto: $PROJECT_DIR"
 
           cd "$PROJECT_DIR"
-
           gradle --no-daemon assembleDebug
 
-          APK_PATH="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
 
-          if [ ! -f "$APK_PATH" ]; then
-            echo "APK não encontrado!"
-            exit 1
-          fi
+          test -f "$APK"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
 
-          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
-
-      - name: Publicar em Releases
+      - name: Publicar APK em Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: mobstrap-v1.0.${{ github.run_number }}
-          name: MobStrap APK v1.0.${{ github.run_number }}
+          name: MobStrap v1.0.${{ github.run_number }}
           body: |
-            Nova versão do MobStrap para Android.
+            MobStrap para Android.
+            APK gerado automaticamente.
           files: ${{ env.APK_PATH }}
           fail_on_unmatched_files: true
